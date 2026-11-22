@@ -23,6 +23,8 @@ class Settings:
     idle_timeout: float = 30.0
     # 样例源站 /reject-mid 读取多少字节后拒收
     reject_after_bytes: int = 4096
+    # 网关到源站的连接池最多保留多少条空闲连接
+    pool_max_idle: int = 2
 
 
 def env_settings() -> Settings:
@@ -40,4 +42,5 @@ def env_settings() -> Settings:
         permission_timeout=_get("PERMISSION_TIMEOUT", 10.0),
         idle_timeout=_get("IDLE_TIMEOUT", 30.0),
         reject_after_bytes=_get("REJECT_AFTER_BYTES", 4096),
+        pool_max_idle=_get("POOL_MAX_IDLE", 2),
     )

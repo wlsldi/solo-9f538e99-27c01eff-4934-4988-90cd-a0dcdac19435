@@ -26,6 +26,7 @@ services:
       ORIGIN_PORT: "8081"
       PERMISSION_TIMEOUT: "3"
       IDLE_TIMEOUT: "30"
+      POOL_MAX_IDLE: "2"
     ports:
       - "8080:8080"
     healthcheck:

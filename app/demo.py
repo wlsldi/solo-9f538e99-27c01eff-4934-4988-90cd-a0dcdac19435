@@ -27,6 +27,7 @@ class OriginMode(str, Enum):
     accept = "accept"
     reject = "reject"
     reject_mid = "reject-mid"
+    drop = "drop"
     hang = "hang"
 
 
@@ -34,6 +35,7 @@ PATH_BY_MODE = {
     OriginMode.accept: "/accept",
     OriginMode.reject: "/reject",
     OriginMode.reject_mid: "/reject-mid",
+    OriginMode.drop: "/drop",
     OriginMode.hang: "/hang",
 }
 
@@ -42,7 +44,8 @@ class UploadRequest(BaseModel):
     mode: OriginMode = Field(
         default=OriginMode.accept,
         description="源站行为：accept=正常放行；reject=许可前拒收；"
-        "reject-mid=收到部分正文后中途拒收；hang=源站沉默触发 504",
+        "reject-mid=收到部分正文后中途拒收；drop=许可后源站断线；"
+        "hang=源站沉默触发 504",
     )
     body_size: int = Field(
         default=524288, ge=0, le=16 * 1024 * 1024,
@@ -134,6 +137,40 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def demo_stats_reset() -> dict:
         await _reset_stats()
         return {"reset": True}
+
+    @app.post("/demo/reuse-check", tags=["demo"])
+    async def demo_reuse_check(
+        body_size: int = 4096,
+    ) -> dict:
+        """连续两次经网关试传 /accept，核对源站连接编号是否相同（连接复用）。"""
+        gateway_host = (
+            settings.gateway_host if settings.gateway_host != "0.0.0.0"
+            else "127.0.0.1"
+        )
+        first = await upload_once(
+            gateway_host, settings.gateway_port, "/accept", body_size,
+            permission_timeout=settings.permission_timeout + 5,
+        )
+        second = await upload_once(
+            gateway_host, settings.gateway_port, "/accept", body_size,
+            permission_timeout=settings.permission_timeout + 5,
+        )
+
+        def _conn_id(result) -> str | None:
+            return next(
+                (v for n, v in result.response_headers
+                 if n.lower() == "x-connection-id"),
+                None,
+            )
+
+        cid1, cid2 = _conn_id(first), _conn_id(second)
+        return {
+            "first": first.as_dict(),
+            "second": second.as_dict(),
+            "first_connection_id": cid1,
+            "second_connection_id": cid2,
+            "reused": cid1 is not None and cid1 == cid2,
+        }
 
     return app
 
